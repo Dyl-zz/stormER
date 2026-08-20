@@ -1,5 +1,9 @@
-# CODEMAP.md — code map. Reader: coding agent only. Rules: CLAUDE.md §19.
-# (Formerly FRAMEWORK.md; 'framework' is now a product concept — CLAUDE.md §2/§7.)
+# CODEMAP.md — code map. Reader: coding agent only.
+# It is an index, not documentation: one line per public symbol, <=8-word tag.
+# Rationale lives in CLAUDE.md; behavior lives in tests. Private (_helpers) stay out.
+# If an entry needs a sentence to explain itself, the symbol is misnamed — fix the name.
+# Sections mirror the spine/vertical line. Hard-to-place symbol = architecture smell.
+# (Formerly FRAMEWORK.md; 'framework' is now a product concept — see CLAUDE.md glossary.)
 # FORMAT (locked): path :: symbol(args) -> ret :: purpose-tag(<=8 words)
 # One symbol/line. Public only. Sorted by path within section. Update same commit.
 # Entry states: (no mark)=implemented  [PLANNED]=not yet written, signature is intent.
@@ -24,7 +28,7 @@ app/spine/models/execution.py :: ExecutionLabel :: enum draft|milestone
 app/spine/models/execution.py :: ExecutionStatus :: enum queued|running|succeeded|failed
 app/spine/models/execution.py :: NodeExecution(node_id, status, label, created_at, started_at, finished_at, generated_text, input_keys, error, raw_data_uri, raw_data_state, raw_data_meta) :: immutable run record
 app/spine/models/execution.py :: RawDataState :: enum present|swept|unrecoverable
-app/spine/models/execution.py :: uq_one_inflight_per_node :: partial unique index, §10 concurrency
+app/spine/models/execution.py :: uq_one_inflight_per_node :: partial unique index, one-inflight rule
 app/spine/models/framework.py :: Framework(owner_id, org_id, name, structure) :: serialized doc structure, no live FKs
 app/spine/models/node.py :: Node(branch_id, type, title, ordinal, parameters, declared_inputs) :: recipe, never results
 app/spine/models/rag_chunk.py :: EMBEDDING_DIM :: 256, hash-embedder width
@@ -91,7 +95,7 @@ app/runners/websearch.py :: WebSearchInputKeys(query, source_urls, retrieved_at)
 app/runners/websearch.py :: WebSearchParams(query) :: search params
 app/runners/websearch.py :: WebSearchRunner(settings) :: draft research via Anthropic web_search tool
 
-## API (FastAPI, /api/v1, conventions: CLAUDE.md §13)
+## API (FastAPI, /api/v1, conventions: .claude/rules/api.md)
 app/api/deps.py :: get_blobstore() -> BlobStore :: lazy LocalBlobStore singleton
 app/api/deps.py :: get_current_user(session) -> User :: seeded user MVP; auth swap point
 app/api/errors.py :: ApiError(status_code, code, message, detail) :: raisable envelope error
