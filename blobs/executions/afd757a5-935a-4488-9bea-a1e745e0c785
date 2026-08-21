@@ -1,0 +1,10 @@
+{
+  "question": "what did the expert say about services margin?",
+  "retrieved": [
+    {
+      "ordinal": 0,
+      "score": 0.1721,
+      "text": "The supply chain contact says iPhone demand in China is softening.\n\nServices margin is structurally higher than hardware and still expanding.\n\nVision Pro volumes remain immaterial to revenue through 2026."
+    }
+  ]
+}
