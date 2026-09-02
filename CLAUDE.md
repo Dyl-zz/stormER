@@ -40,7 +40,7 @@ stop, quote the rule, propose the smallest compliant alternative, and ask.
 
 1. **Nodes are recipes, never saved findings.** No results column on `node`, ever.
 2. **Executions are separate and immutable.** Every run writes a new
-   `node_execution`; failed runs too. The worker's single fill-in-results pass is
+   `node_execution`, failed runs included; the worker's single result-fill pass is
    the only mutation window.
 3. **Blob before row.** Never write a `node_execution` pointing at a blob that
    doesn't exist yet. Raw bytes never live in Postgres.
@@ -49,7 +49,7 @@ stop, quote the rule, propose the smallest compliant alternative, and ask.
 5. **Color = branch.** Color *is* branch membership; store it on `branch`. No second
    color concept, no semantic meaning.
 6. **The center node is "mostly content"** — markdown the user writes, with optional
-   AI help summarizing one node. Not a recipe, no template/dictionary of its own.
+   AI help summarizing one node. Not a recipe; no template or dictionary of its own.
 7. **Manual citation only.** No AI auto-composition of the thesis.
 8. **Templates and frameworks drop executions, always.** Node-copy is the only path
    by which an execution travels.
@@ -77,39 +77,46 @@ is added by writing new runners and touching nothing else.
 FastAPI (async) · PostgreSQL with JSONB parameters + pgvector · SQLAlchemy + Alembic
 (migrations from commit one) · **ARQ** for background node runs (locked — do not
 introduce Celery, Dramatiq, or a second queue) · S3-compatible blobs behind a
-`BlobStore` interface. Frontend is a thin client over the API; the interesting
+`BlobStore` interface. The frontend is a thin client over the API; the interesting
 engineering is server-side.
 
 ## Reserved fields — implement, do not expose
 
 Not MVP features, but retrofitting each one means a migration, so the schema
-reserves space now: structured `reference_chip` rows pinned to node **and**
-execution; company binding as a *parameter* (CIK in a slot, never baked into node
-identity); `declared_inputs` on every node; `owner_id` on document/template/
-framework, plus nullable `org_id` on template/framework.
+reserves space now:
+
+- structured `reference_chip` rows pinned to node **and** execution
+- company binding as a *parameter* (CIK in a slot, never baked into node identity)
+- `declared_inputs` on every node
+- `owner_id` on document/template/framework; nullable `org_id` on template/framework
 
 ## Explicitly NOT in the MVP
 
-The schema must not fight these; do not build them. Tempting adjacent features
-become a one-line note for the founder, not code.
+The schema must not fight these; do not build them. A tempting adjacent feature
+becomes a one-line note for the founder, not code.
 
-Center node as a full recipe · AI auto-composition · the full diff engine
-(raw-input diffs, change highlighting, staleness detection — only the minimal
-`generated_text` side-by-side is MVP) · re-pointing nodes in live documents ·
-module-to-module piping · marketplace or paid dictionaries · house-style/governance
-enforcement · anything beyond equity research · PDF/docx/HTML export · real auth,
-sharing, or multi-user anything · websockets/SSE · automatic retries · new node
-types beyond the three.
+- Center node as a full recipe · AI auto-composition of the thesis
+- The full diff engine — raw-input diffs, change highlighting, staleness detection.
+  Only the minimal `generated_text` side-by-side is MVP.
+- Re-pointing nodes in live documents · module-to-module piping
+- Marketplace · paid dictionaries · house-style/governance enforcement
+- Anything beyond equity research · node types beyond the three
+- PDF/docx/HTML export
+- Real auth · sharing · multi-user anything · websockets/SSE · automatic retries
 
 ## Working rules
 
-- Detail lives in `.claude/rules/` and loads when you touch matching files:
-  `data-model.md`, `runners.md`, `api.md`, `export.md`, `library.md`.
+- Detail lives in `.claude/rules/` and loads automatically when you touch matching
+  files: `data-model.md`, `runners.md`, `api.md`, `export.md`, `library.md`. Read
+  one directly when you need it before touching its files.
 - **Before writing any new function, grep `CODEMAP.md`** — it indexes every public
   symbol (`path :: symbol(args) -> ret :: purpose-tag`). Reuse > wrap >
   reimplement. Any commit that adds, removes, renames, or re-signatures a public
   symbol updates `CODEMAP.md` in the same commit; when map and code disagree, the
   code wins and the map is fixed immediately.
+- **Cite rules by section name, never by `§` number.** The `§N` comments still in
+  `app/` no longer resolve: some numbers don't exist, others land on the wrong
+  section. Strip or re-anchor the ones in any file you touch.
 - New node type = a `NodeRunner` + a parameters model + an `input_keys` model.
   Nothing else.
 - Every schema change gets a migration; every bug fix a regression test; every
