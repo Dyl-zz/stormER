@@ -1,18 +1,25 @@
 """Documents, branches, the center node, chips, batch re-run, and export."""
 
 import uuid
+from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.api.errors import ApiError
-from app.api.serializers import branch_json, chip_json, document_json, node_json
+from app.api.serializers import (
+    branch_json,
+    chip_json,
+    document_json,
+    execution_json,
+    node_json,
+)
 from app.db import get_session
-from app.spine.executions import run_document
+from app.spine.executions import in_flight_executions, latest_executions, run_document
 from app.spine.export import render_txt
 from app.spine.frameworks import save_as_framework
 from app.spine.models import (
@@ -65,10 +72,72 @@ async def create_document(
     return document_json(document)
 
 
+@router.get("/documents")
+async def list_documents(
+    after: str | None = None,
+    limit: int = Query(default=20, le=100, ge=1),
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Keyset pagination on (created_at, id), newest first — the same cursor
+    shape as execution history (§13). Owner-scoped via get_current_user (§14)."""
+    query = select(Document).where(Document.owner_id == user.id)
+    if after is not None:
+        try:
+            created_raw, _, id_raw = after.partition(",")
+            after_created = datetime.fromisoformat(created_raw)
+            after_id = uuid.UUID(id_raw)
+        except ValueError:
+            raise ApiError(422, "bad_cursor", "after must be '<created_at_iso>,<document_id>'")
+        query = query.where(
+            or_(
+                Document.created_at < after_created,
+                and_(Document.created_at == after_created, Document.id < after_id),
+            )
+        )
+    rows = (
+        (
+            await session.execute(
+                query.order_by(Document.created_at.desc(), Document.id.desc()).limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    next_cursor = (
+        f"{rows[-1].created_at.isoformat()},{rows[-1].id}" if len(rows) == limit else None
+    )
+    return {"items": [document_json(d) for d in rows], "next": next_cursor}
+
+
+def _node_with_run_state(
+    node: Node,
+    latest: dict[uuid.UUID, NodeExecution],
+    in_flight: dict[uuid.UUID, NodeExecution],
+) -> dict:
+    """Recipe plus run state. `latest_execution` is the defined term — succeeded
+    only, so a failed or queued run never reads as the node's finding (§6).
+    `in_flight` is deliberately slim: the canvas needs a status, and the full row
+    is one GET /executions/{id} away."""
+    entry = node_json(node)
+    run = latest.get(node.id)
+    entry["latest_execution"] = execution_json(run) if run is not None else None
+    pending = in_flight.get(node.id)
+    entry["in_flight"] = (
+        {"id": str(pending.id), "status": pending.status.value} if pending is not None else None
+    )
+    return entry
+
+
 @router.get("/documents/{document_id}")
 async def get_document(
     document_id: uuid.UUID, session: AsyncSession = Depends(get_session)
 ) -> dict:
+    """The whole canvas: branches, nodes, each node's run state, and the center.
+
+    This is the 2s poll target while anything is in flight, so the query count is
+    flat (branches, nodes, latest, in-flight) and must stay that way — it must not
+    grow with node count."""
     document = await _document_or_404(session, document_id)
     center = await _center_of(session, document_id)
     branches = (
@@ -80,21 +149,35 @@ async def get_document(
         .scalars()
         .all()
     )
-    payload = document_json(document)
-    payload["center"] = {"id": str(center.id), "markdown": center.markdown}
-    payload["branches"] = []
-    for branch in branches:
-        nodes = (
+    nodes: list[Node] = []
+    if branches:
+        nodes = list(
             (
                 await session.execute(
-                    select(Node).where(Node.branch_id == branch.id).order_by(Node.ordinal)
+                    select(Node)
+                    .where(Node.branch_id.in_([b.id for b in branches]))
+                    .order_by(Node.ordinal)
                 )
             )
             .scalars()
             .all()
         )
+    node_ids = [n.id for n in nodes]
+    latest = await latest_executions(session, node_ids)
+    in_flight = await in_flight_executions(session, node_ids)
+
+    by_branch: dict[uuid.UUID, list[Node]] = {b.id: [] for b in branches}
+    for node in nodes:
+        by_branch[node.branch_id].append(node)
+
+    payload = document_json(document)
+    payload["center"] = {"id": str(center.id), "markdown": center.markdown}
+    payload["branches"] = []
+    for branch in branches:
         entry = branch_json(branch)
-        entry["nodes"] = [node_json(n) for n in nodes]
+        entry["nodes"] = [
+            _node_with_run_state(n, latest, in_flight) for n in by_branch[branch.id]
+        ]
         payload["branches"].append(entry)
     return payload
 

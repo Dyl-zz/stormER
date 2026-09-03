@@ -52,7 +52,9 @@ app/spine/executions.py :: SkippedNode(node_id, reason) :: skip reason snapshot|
 app/spine/executions.py :: complete_execution(session, execution, result, raw_data_uri, raw_data_meta) -> None :: freeze success, requires blob uri
 app/spine/executions.py :: enqueue_run(session, node_id, enqueuer, resolved_inputs) -> NodeExecution :: queued row + job, raises InFlightConflict
 app/spine/executions.py :: fail_execution(session, execution, code, message, retryable) -> None :: failures write rows, structured error
+app/spine/executions.py :: in_flight_executions(session, node_ids) -> dict[UUID, NodeExecution] :: batch queued/running, one per node
 app/spine/executions.py :: latest_execution(session, node_id) -> NodeExecution|None :: latest by created_at, status=succeeded ONLY
+app/spine/executions.py :: latest_executions(session, node_ids) -> dict[UUID, NodeExecution] :: batch latest, flat canvas poll
 app/spine/executions.py :: mark_running(session, execution) -> None :: queued -> running transition
 app/spine/executions.py :: promote(session, execution_id) -> NodeExecution :: label draft->milestone, sole label mutation
 app/spine/executions.py :: run_document(session, document_id, enqueuer) -> RunReport :: batch enqueue, skips snapshot/in_flight with reasons
@@ -71,6 +73,7 @@ app/spine/runner.py :: NodeRunner.validate_parameters(parameters) -> dict :: per
 app/spine/runner.py :: RetentionPolicy(draft_blob_ttl_days, milestone_blob_ttl_days, swept_state) :: per-type blob retention
 app/spine/runner.py :: RunnerError(code, message, retryable) :: expected runner failure
 app/spine/runner.py :: StructuredResult(generated_text, input_keys, raw_mime_type) :: runner output, small part
+app/spine/runner.py :: all_runners() -> list[NodeRunner] :: registry listing, ordered by node type
 app/spine/runner.py :: binding_fields(params_model) -> list[str] :: fields marked binding=True
 app/spine/runner.py :: get_runner(node_type) -> NodeRunner :: registry lookup
 app/spine/runner.py :: register_runner(runner) -> None :: registry insert, called at startup
@@ -101,7 +104,8 @@ app/api/deps.py :: get_current_user(session) -> User :: seeded user MVP; auth sw
 app/api/errors.py :: ApiError(status_code, code, message, detail) :: raisable envelope error
 app/api/errors.py :: error_envelope(code, message, detail) -> dict :: single envelope everywhere
 app/api/errors.py :: install_handlers(app) -> None :: ApiError + validation handlers
-app/api/routes/documents.py :: GET /documents/{id} :: full canvas: branches + nodes + center
+app/api/routes/documents.py :: GET /documents :: keyset list, owner-scoped, newest first
+app/api/routes/documents.py :: GET /documents/{id} :: full canvas + per-node run state, flat queries
 app/api/routes/documents.py :: GET /documents/{id}/export?format=txt :: streams render_txt, txt only
 app/api/routes/documents.py :: POST /documents :: create document + center node
 app/api/routes/documents.py :: POST /documents/{id}/branches :: append branch with color
@@ -115,6 +119,7 @@ app/api/routes/executions.py :: POST /executions/{id}/promote :: label promotion
 app/api/routes/executions.py :: POST /nodes/{id}/executions -> 202 :: enqueue run, 409 if in-flight
 app/api/routes/frameworks.py :: GET /frameworks/{id}/bindings :: binding slots to prompt for
 app/api/routes/frameworks.py :: POST /frameworks/{id}/instantiate :: new document from bindings
+app/api/routes/node_types.py :: GET /node-types :: per-type param schemas, trust, bindings
 app/api/routes/nodes.py :: PATCH /nodes/{id} :: edit recipe, never touches executions
 app/api/routes/nodes.py :: POST /branches/{id}/nodes :: create node, params validated per-type
 app/api/routes/nodes.py :: POST /nodes/{id}/copy :: node-copy, only execution-carrying path

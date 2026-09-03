@@ -88,6 +88,12 @@ def register_runner(runner: NodeRunner) -> None:
     _registry[runner.node_type] = runner
 
 
+def all_runners() -> list[NodeRunner]:
+    """Every registered runner, ordered by node type — what the node-type
+    catalogue endpoint serves. The spine still imports no concrete runner."""
+    return [_registry[node_type] for node_type in sorted(_registry)]
+
+
 def get_runner(node_type: str) -> NodeRunner:
     if node_type not in _registry:
         raise KeyError(f"no runner registered for node type {node_type!r}")

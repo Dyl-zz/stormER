@@ -1,4 +1,4 @@
-L[project]
+[project]
 name = "research-canvas"
 version = "0.1.0"
 description = "Modular Research Canvas MVP — node-based equity research tool"

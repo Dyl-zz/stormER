@@ -7,13 +7,15 @@ blob sweep.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Protocol
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.spine.models import (
     Branch,
@@ -83,14 +85,59 @@ async def latest_execution(session: AsyncSession, node_id: uuid.UUID) -> NodeExe
     return result.scalar_one_or_none()
 
 
-async def _in_flight_execution(session: AsyncSession, node_id: uuid.UUID) -> NodeExecution | None:
-    result = await session.execute(
-        select(NodeExecution).where(
-            NodeExecution.node_id == node_id,
-            NodeExecution.status.in_(IN_FLIGHT),
+async def latest_executions(
+    session: AsyncSession, node_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, NodeExecution]:
+    """Batch form of latest_execution (§6), same defined term: newest by
+    created_at with status=succeeded. One query for a whole document, so the
+    canvas poll stays a single round trip per tick rather than one per node."""
+    if not node_ids:
+        return {}
+    ranked = (
+        select(
+            NodeExecution,
+            func.row_number()
+            .over(
+                partition_by=NodeExecution.node_id,
+                order_by=(NodeExecution.created_at.desc(), NodeExecution.id.desc()),
+            )
+            .label("rank"),
         )
+        .where(
+            NodeExecution.node_id.in_(node_ids),
+            NodeExecution.status == ExecutionStatus.succeeded,
+        )
+        .subquery()
     )
-    return result.scalars().first()
+    newest = aliased(NodeExecution, ranked)
+    rows = (await session.execute(select(newest).where(ranked.c.rank == 1))).scalars().all()
+    return {row.node_id: row for row in rows}
+
+
+async def in_flight_executions(
+    session: AsyncSession, node_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, NodeExecution]:
+    """Batch queued/running lookup. At most one per node — the partial unique
+    index is what makes that safe to assume, not an application check (§10)."""
+    if not node_ids:
+        return {}
+    rows = (
+        (
+            await session.execute(
+                select(NodeExecution).where(
+                    NodeExecution.node_id.in_(node_ids),
+                    NodeExecution.status.in_(IN_FLIGHT),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {row.node_id: row for row in rows}
+
+
+async def _in_flight_execution(session: AsyncSession, node_id: uuid.UUID) -> NodeExecution | None:
+    return (await in_flight_executions(session, [node_id])).get(node_id)
 
 
 async def _create_queued(session: AsyncSession, node_id: uuid.UUID) -> NodeExecution:

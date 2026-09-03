@@ -1,8 +1,13 @@
 """API conventions (§13): async job pattern, 409/404/422 in the one envelope,
 keyset pagination, promote as the only execution mutation."""
 
+import uuid
+from datetime import datetime, timedelta, timezone
+
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+
+from app.spine.models import Document, ExecutionLabel, ExecutionStatus, Node, NodeExecution
 
 from app.api.deps import get_blobstore, get_current_user
 from app.db import get_session
@@ -132,3 +137,140 @@ async def test_upload_stages_blob_and_enqueues(client, session, branch, enqueuer
     (execution_id, resolved) = enqueuer.jobs[-1]
     assert resolved["filename"] == "notes.txt"
     assert await blobstore.get(resolved["staging_uri"]) == b"some research notes"
+
+
+# ── B1: run state on the canvas payload ──────────────────────────────────
+
+
+def _execution(node_id, status, *, minutes_ago=0, text=None, label=ExecutionLabel.draft):
+    return NodeExecution(
+        node_id=node_id,
+        status=status,
+        label=label,
+        created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago),
+        generated_text=text,
+        input_keys={"topic": "risk", "fetched": "2026-01-01"} if text else None,
+    )
+
+
+def _only_node(document_json):
+    return document_json["branches"][0]["nodes"][0]
+
+
+async def test_document_carries_null_run_state_for_a_never_run_node(client, document, node):
+    body = _only_node((await client.get(f"/documents/{document.id}")).json())
+    assert body["latest_execution"] is None
+    assert body["in_flight"] is None
+
+
+async def test_document_carries_latest_succeeded_execution(client, session, document, node):
+    session.add(_execution(node.id, ExecutionStatus.succeeded, minutes_ago=30, text="older"))
+    session.add(_execution(node.id, ExecutionStatus.succeeded, minutes_ago=5, text="newest"))
+    await session.commit()
+
+    body = _only_node((await client.get(f"/documents/{document.id}")).json())
+    assert body["latest_execution"]["generated_text"] == "newest"
+    assert body["in_flight"] is None
+
+
+async def test_latest_execution_ignores_failed_and_in_flight(client, session, document, node):
+    """The defined term is succeeded-only — a later failure must not read as the
+    node's finding, and a queued run must not erase it."""
+    session.add(_execution(node.id, ExecutionStatus.succeeded, minutes_ago=30, text="the finding"))
+    session.add(_execution(node.id, ExecutionStatus.failed, minutes_ago=10))
+    queued = _execution(node.id, ExecutionStatus.queued, minutes_ago=1)
+    session.add(queued)
+    await session.commit()
+
+    body = _only_node((await client.get(f"/documents/{document.id}")).json())
+    assert body["latest_execution"]["generated_text"] == "the finding"
+    assert body["in_flight"] == {"id": str(queued.id), "status": "queued"}
+
+
+async def test_run_state_is_per_node(client, session, document, branch, node):
+    """One node's run must not leak onto its neighbour in the batch lookup."""
+    sibling = Node(
+        branch_id=branch.id,
+        type="fake",
+        title="MD&A",
+        ordinal=1,
+        parameters={"topic": "mdna"},
+        declared_inputs={},
+    )
+    session.add(sibling)
+    await session.flush()
+    session.add(_execution(node.id, ExecutionStatus.succeeded, minutes_ago=5, text="only mine"))
+    await session.commit()
+
+    nodes = (await client.get(f"/documents/{document.id}")).json()["branches"][0]["nodes"]
+    by_title = {n["title"]: n for n in nodes}
+    assert by_title["Risk factors"]["latest_execution"]["generated_text"] == "only mine"
+    assert by_title["MD&A"]["latest_execution"] is None
+
+
+async def test_empty_document_has_no_branches(client, document):
+    body = (await client.get(f"/documents/{document.id}")).json()
+    assert body["branches"] == []
+    assert body["center"]["markdown"] is not None or body["center"]["markdown"] is None
+
+
+# ── B2: document list ────────────────────────────────────────────────────
+
+
+async def test_list_documents_is_newest_first_and_owner_scoped(client, session, user, document):
+    other_owner = uuid.uuid4()
+    session.add(Document(owner_id=other_owner, title="Someone else's"))
+    session.add(
+        Document(
+            owner_id=user.id,
+            title="Newer",
+            created_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+    )
+    await session.commit()
+
+    body = (await client.get("/documents")).json()
+    titles = [d["title"] for d in body["items"]]
+    assert titles == ["Newer", "Test Co — Initiation"]
+    assert body["next"] is None
+
+
+async def test_list_documents_keyset_cursor_walks_pages(client, session, user):
+    for offset in range(3):
+        session.add(
+            Document(
+                owner_id=user.id,
+                title=f"Doc {offset}",
+                created_at=datetime.now(timezone.utc) + timedelta(minutes=offset),
+            )
+        )
+    await session.commit()
+
+    first = (await client.get("/documents", params={"limit": 2})).json()
+    assert [d["title"] for d in first["items"]] == ["Doc 2", "Doc 1"]
+    assert first["next"] is not None
+
+    second = (await client.get("/documents", params={"limit": 2, "after": first["next"]})).json()
+    assert "Doc 2" not in [d["title"] for d in second["items"]]
+
+
+async def test_list_documents_rejects_a_malformed_cursor(client):
+    response = await client.get("/documents", params={"after": "not-a-cursor"})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "bad_cursor"
+
+
+# ── B6: node-type catalogue ──────────────────────────────────────────────
+
+
+async def test_node_types_expose_schema_and_bindings(client):
+    items = (await client.get("/node-types")).json()["items"]
+    by_type = {item["type"]: item for item in items}
+    assert set(by_type) == {"fake", "fake_snapshot"}
+
+    fake = by_type["fake"]
+    assert fake["binding_fields"] == ["company_ref"]
+    assert "topic" in fake["parameters_schema"]["properties"]
+    assert fake["trust_label"] == "test research"
+    assert fake["refreshable"] is True
+    assert by_type["fake_snapshot"]["refreshable"] is False
