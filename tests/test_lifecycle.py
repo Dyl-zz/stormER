@@ -1,7 +1,9 @@
-"""Execution lifecycle invariants (CLAUDE.md §6, §10): one in-flight per node,
-failures write rows, write ordering, promotion as the sole label mutation."""
+"""Execution lifecycle invariants (data-model, "Execution lifecycle and
+concurrency"): one in-flight per node, failures write rows, blob-before-row
+write ordering, promotion as the sole label mutation."""
 
 import pytest
+from sqlalchemy import select
 
 from app.spine.executions import (
     InFlightConflict,
@@ -139,3 +141,33 @@ async def test_run_document_skips_with_reasons(session, branch, node, enqueuer):
     reasons = {s.node_id: s.reason for s in report.skipped}
     assert reasons[snapshot_node.id] == "snapshot"
     assert reasons[busy_node.id] == "in_flight"
+
+
+async def test_batch_dispatch_failure_does_not_strand_the_other_nodes(
+    session, branch, node, enqueuer
+):
+    """Regression: run_document used to let the first enqueue failure abort the
+    dispatch loop, leaving every later node's row permanently `queued` — and the
+    partial unique index then locked those nodes out of all future runs."""
+    for i in range(1, 3):
+        session.add(
+            Node(
+                branch_id=branch.id, type="fake", title=f"n{i}", ordinal=i,
+                parameters={}, declared_inputs={},
+            )
+        )
+    await session.commit()
+
+    enqueuer.fail = True
+    report = await run_document(session, branch.document_id, enqueuer)
+
+    assert len(report.created) == 3
+    rows = (await session.execute(select(NodeExecution))).scalars().all()
+    # Every row reached a terminal state; none is stuck holding its node's slot.
+    assert {r.status for r in rows} == {ExecutionStatus.failed}
+    assert all(r.error["code"] == "enqueue_failed" for r in rows)
+
+    # Each node can be run again — the lockout is what the bug really cost.
+    enqueuer.fail = False
+    for row in rows:
+        await enqueue_run(session, row.node_id, enqueuer)

@@ -170,8 +170,27 @@ async def get_document(
     for node in nodes:
         by_branch[node.branch_id].append(node)
 
+    # Chips ride with the center content, not as a separate fetch: the editor
+    # cannot render `{{chip:...}}` tokens as citations without them, and a token
+    # whose chip is missing renders as a visible `[?]` rather than silently.
+    chips = (
+        (
+            await session.execute(
+                select(ReferenceChip)
+                .where(ReferenceChip.center_node_id == center.id)
+                .order_by(ReferenceChip.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     payload = document_json(document)
-    payload["center"] = {"id": str(center.id), "markdown": center.markdown}
+    payload["center"] = {
+        "id": str(center.id),
+        "markdown": center.markdown,
+        "chips": [chip_json(c) for c in chips],
+    }
     payload["branches"] = []
     for branch in branches:
         entry = branch_json(branch)
@@ -240,6 +259,18 @@ async def create_chip(
     """Mint a structured reference chip (§8.1). The client embeds the returned
     token in the center markdown — references are never plain prose."""
     center = await _center_of(session, document_id)
+    # The cited node must live in THIS document. Without this check a chip could
+    # pin a node from another canvas, and export would then render a reference
+    # the analyst cannot see or verify anywhere in the report they are reading.
+    node_here = (
+        await session.execute(
+            select(Node.id)
+            .join(Branch, Node.branch_id == Branch.id)
+            .where(Node.id == body.node_id, Branch.document_id == document_id)
+        )
+    ).scalar_one_or_none()
+    if node_here is None:
+        raise ApiError(404, "not_found", "node not found in this document")
     execution = await session.get(NodeExecution, body.execution_id)
     if execution is None or execution.node_id != body.node_id:
         raise ApiError(404, "not_found", "execution not found on that node")

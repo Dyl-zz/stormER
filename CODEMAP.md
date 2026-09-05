@@ -57,7 +57,7 @@ app/spine/executions.py :: latest_execution(session, node_id) -> NodeExecution|N
 app/spine/executions.py :: latest_executions(session, node_ids) -> dict[UUID, NodeExecution] :: batch latest, flat canvas poll
 app/spine/executions.py :: mark_running(session, execution) -> None :: queued -> running transition
 app/spine/executions.py :: promote(session, execution_id) -> NodeExecution :: label draft->milestone, sole label mutation
-app/spine/executions.py :: run_document(session, document_id, enqueuer) -> RunReport :: batch enqueue, skips snapshot/in_flight with reasons
+app/spine/executions.py :: run_document(session, document_id, enqueuer) -> RunReport :: batch enqueue, skips snapshot/in_flight with reasons, dispatch failures never strand rows
 app/spine/executions.py :: utcnow() -> datetime :: tz-aware now
 app/spine/export.py :: render_txt(session, document_id, now) -> str :: pure fn, deterministic, golden-file tested
 app/spine/frameworks.py :: BindingField(branch_ordinal, node_ordinal, node_title, field) :: one binding slot
@@ -79,7 +79,7 @@ app/spine/runner.py :: get_runner(node_type) -> NodeRunner :: registry lookup
 app/spine/runner.py :: register_runner(runner) -> None :: registry insert, called at startup
 app/spine/sweep.py :: SweepReport(swept, unrecoverable) :: sweep_blobs result
 app/spine/sweep.py :: sweep_blobs(session, blobstore, now) -> SweepReport :: per-type retention, sets raw_data_state, kills chunks
-app/spine/sweep.py :: sweep_stuck(session, now) -> int :: running > timeout*2 -> failed/worker_lost
+app/spine/sweep.py :: sweep_stuck(session, now) -> int :: in-flight > timeout*2 -> failed (worker_lost | never_dispatched)
 app/spine/templates.py :: instantiate_template(session, template_id, branch_id) -> Node :: mints EMPTY node
 app/spine/templates.py :: save_as_template(session, node_id, owner_id, name) -> Template :: drops executions ALWAYS
 
@@ -105,11 +105,11 @@ app/api/errors.py :: ApiError(status_code, code, message, detail) :: raisable en
 app/api/errors.py :: error_envelope(code, message, detail) -> dict :: single envelope everywhere
 app/api/errors.py :: install_handlers(app) -> None :: ApiError + validation handlers
 app/api/routes/documents.py :: GET /documents :: keyset list, owner-scoped, newest first
-app/api/routes/documents.py :: GET /documents/{id} :: full canvas + per-node run state, flat queries
+app/api/routes/documents.py :: GET /documents/{id} :: full canvas + per-node run state + center chips, flat queries
 app/api/routes/documents.py :: GET /documents/{id}/export?format=txt :: streams render_txt, txt only
 app/api/routes/documents.py :: POST /documents :: create document + center node
 app/api/routes/documents.py :: POST /documents/{id}/branches :: append branch with color
-app/api/routes/documents.py :: POST /documents/{id}/chips :: mint structured reference chip
+app/api/routes/documents.py :: POST /documents/{id}/chips :: mint structured reference chip, node must be in this document
 app/api/routes/documents.py :: POST /documents/{id}/run -> 202 :: batch re-run, returns created+skipped
 app/api/routes/documents.py :: POST /documents/{id}/save-framework :: structure only
 app/api/routes/documents.py :: PUT /documents/{id}/center :: update thesis markdown

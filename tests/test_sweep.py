@@ -1,8 +1,11 @@
-"""§11 retention: blobs swept by per-type policy, rows kept forever; §10 stuck
-runs failed as worker_lost; §9.2 chunk fate follows the indexing blob."""
+"""Retention: blobs swept by per-type policy, rows kept forever (data-model,
+"Labels, retention, and the minimal diff"); stuck in-flight runs reaped
+(data-model, "Execution lifecycle and concurrency"); chunk fate follows the
+indexing blob (runners, Upload/RAG)."""
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.spine.executions import enqueue_run
@@ -97,4 +100,31 @@ async def test_stuck_running_marked_worker_lost(session, node, enqueuer):
     assert execution.error["code"] == "worker_lost"
     assert execution.error["retryable"] is True
     # The node is free again.
+    await enqueue_run(session, node.id, enqueuer)
+
+
+async def test_stuck_queued_is_reaped_so_the_node_is_not_locked_forever(session, node, enqueuer):
+    """Regression: sweep_stuck used to look at `running` only. A row left queued
+    — a lost job, a dispatch that never happened — held the partial unique index
+    forever, so the node could never be run again."""
+    enqueuer.fail = True
+    with pytest.raises(ConnectionError):
+        await enqueue_run(session, node.id, enqueuer)
+    execution = (await session.execute(select(NodeExecution))).scalars().one()
+    # Put it back the way a lost dispatch leaves it: queued, never started.
+    execution.status = ExecutionStatus.queued
+    execution.error = None
+    execution.finished_at = None
+    await session.commit()
+
+    assert await sweep_stuck(session, now=datetime.now(timezone.utc)) == 0
+
+    count = await sweep_stuck(session, now=datetime.now(timezone.utc) + timedelta(seconds=21))
+    assert count == 1
+    await session.refresh(execution)
+    assert execution.status == ExecutionStatus.failed
+    assert execution.error["code"] == "never_dispatched"
+    assert execution.error["retryable"] is True
+    # The node is free again — the point of the whole exercise.
+    enqueuer.fail = False
     await enqueue_run(session, node.id, enqueuer)

@@ -83,8 +83,12 @@ queued ──► running ──► succeeded
   skipped list with reasons** — `snapshot` (Upload/RAG, surfaced as "snapshot — not
   refreshed," never silently omitted) and `in_flight` (a busy node is skipped, it
   does not 409 the batch). The canvas polls the returned executions individually.
-- **Stuck runs:** a periodic sweep marks `running` executions older than
-  (timeout × 2) as `failed` with `code = worker_lost`.
+- **Stuck runs:** a periodic sweep marks **in-flight** executions older than
+  (timeout × 2) as `failed` — `running` too long with `code = worker_lost`,
+  `queued` too long with `code = never_dispatched`. Both states must be reaped:
+  a row left `queued` holds the partial unique index and would lock its node out
+  of every future run. For the same reason a batch re-run never lets one node's
+  enqueue failure abort the dispatch of the rest.
 
 ## Labels, retention, and the minimal diff
 

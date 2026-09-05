@@ -217,8 +217,15 @@ async def run_document(
             skipped.append(SkippedNode(node_id=node.id, reason="in_flight"))
     await session.commit()
 
+    # One node's enqueue failure must not strand the rest as permanently-queued
+    # rows: the partial unique index would then lock those nodes out of every
+    # future run, with no reaper for `queued`. _dispatch has already recorded
+    # the failure on the row, so the client sees it as a failed execution.
     for execution in created:
-        await _dispatch(session, enqueuer, execution)
+        try:
+            await _dispatch(session, enqueuer, execution)
+        except Exception:  # noqa: BLE001 — recorded on the row by _dispatch
+            continue
     return RunReport(created=[e.id for e in created], skipped=skipped)
 
 

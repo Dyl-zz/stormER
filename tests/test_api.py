@@ -1,5 +1,5 @@
-"""API conventions (§13): async job pattern, 409/404/422 in the one envelope,
-keyset pagination, promote as the only execution mutation."""
+"""API conventions (api rules): async job pattern, 409/404/422 in the one
+envelope, keyset pagination, promote as the only execution mutation."""
 
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -7,7 +7,14 @@ from datetime import datetime, timedelta, timezone
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.spine.models import Document, ExecutionLabel, ExecutionStatus, Node, NodeExecution
+from app.spine.models import (
+    CenterNode,
+    Document,
+    ExecutionLabel,
+    ExecutionStatus,
+    Node,
+    NodeExecution,
+)
 
 from app.api.deps import get_blobstore, get_current_user
 from app.db import get_session
@@ -274,3 +281,59 @@ async def test_node_types_expose_schema_and_bindings(client):
     assert fake["trust_label"] == "test research"
     assert fake["refreshable"] is True
     assert by_type["fake_snapshot"]["refreshable"] is False
+
+
+# ── B3: chips travel with the center content ─────────────────────────────
+
+
+async def _cited_execution(session, node):
+    execution = _execution(node.id, ExecutionStatus.succeeded, text="finding")
+    session.add(execution)
+    await session.commit()
+    return execution
+
+
+async def test_center_carries_its_chips(client, session, document, node):
+    """Without chips on the payload the editor renders raw `{{chip:...}}` tokens
+    where citations belong."""
+    execution = await _cited_execution(session, node)
+    created = (
+        await client.post(
+            f"/documents/{document.id}/chips",
+            json={"node_id": str(node.id), "execution_id": str(execution.id)},
+        )
+    ).json()
+
+    center = (await client.get(f"/documents/{document.id}")).json()["center"]
+    assert [c["id"] for c in center["chips"]] == [created["id"]]
+    chip = center["chips"][0]
+    # Pinned to node AND execution, and carrying the token the markdown embeds.
+    assert chip["node_id"] == str(node.id)
+    assert chip["execution_id"] == str(execution.id)
+    assert chip["token"] in f"{{{{chip:{chip['marker']}}}}}"
+
+
+async def test_document_with_no_chips_reports_an_empty_list(client, document, node):
+    center = (await client.get(f"/documents/{document.id}")).json()["center"]
+    assert center["chips"] == []
+
+
+async def test_chip_cannot_cite_a_node_from_another_document(
+    client, session, user, document, node
+):
+    """Regression: chips were validated against the execution's node only, so a
+    canvas could cite evidence that lives on a different canvas — a reference the
+    reader of the exported report can never find."""
+    execution = await _cited_execution(session, node)
+    other = Document(owner_id=user.id, title="Unrelated Co")
+    session.add(other)
+    await session.flush()
+    session.add(CenterNode(document_id=other.id))
+    await session.commit()
+
+    response = await client.post(
+        f"/documents/{other.id}/chips",
+        json={"node_id": str(node.id), "execution_id": str(execution.id)},
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

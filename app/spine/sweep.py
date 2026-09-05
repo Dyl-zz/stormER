@@ -4,8 +4,10 @@ sweep_blobs: retention drives the BLOB sweep, never the rows. Per-node-type
 policy comes from the runner (re-fetchability differs); milestones keep their
 blobs longer than drafts regardless of type.
 
-sweep_stuck: running executions older than (timeout x 2) are failed with
-code=worker_lost so a dead worker never leaves a node locked in-flight forever.
+sweep_stuck: in-flight executions older than (timeout x 2) are failed so a lost
+worker or a lost job never leaves a node locked in-flight forever. Both states
+are reaped, with different causes recorded: `running` too long is worker_lost,
+`queued` too long is never_dispatched (the job never reached a worker).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -15,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.spine.blobstore import BlobStore
+from app.spine.executions import IN_FLIGHT
 from app.spine.models import (
     ExecutionLabel,
     ExecutionStatus,
@@ -91,18 +94,31 @@ async def sweep_stuck(session: AsyncSession, now: datetime | None = None) -> int
     rows = await session.execute(
         select(NodeExecution, Node.type)
         .join(Node, NodeExecution.node_id == Node.id)
-        .where(NodeExecution.status == ExecutionStatus.running)
+        .where(NodeExecution.status.in_(IN_FLIGHT))
     )
     for execution, node_type in rows.all():
         timeout = get_runner(node_type).timeout_seconds
-        started = _aware(execution.started_at or execution.created_at)
-        if started + timedelta(seconds=timeout * 2) > now:
+        running = execution.status == ExecutionStatus.running
+        # A queued row is timed from creation: it never started, and that is
+        # exactly the case a `running`-only sweep used to miss, leaving the
+        # node locked out of every future run by the partial unique index.
+        reference = execution.started_at or execution.created_at if running else execution.created_at
+        since = _aware(reference)
+        if since + timedelta(seconds=timeout * 2) > now:
             continue
-        execution.error = {
-            "code": "worker_lost",
-            "message": f"run exceeded {timeout * 2}s with no worker completion",
-            "retryable": True,
-        }
+        execution.error = (
+            {
+                "code": "worker_lost",
+                "message": f"run exceeded {timeout * 2}s with no worker completion",
+                "retryable": True,
+            }
+            if running
+            else {
+                "code": "never_dispatched",
+                "message": f"queued {timeout * 2}s with no worker pickup",
+                "retryable": True,
+            }
+        )
         execution.finished_at = now
         execution.status = ExecutionStatus.failed
         count += 1
