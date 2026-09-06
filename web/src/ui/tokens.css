@@ -1,0 +1,63 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --ground: #0d0f14;
+  --panel: #14171e;
+  --sunk: #101319;
+  --line: #262b36;
+  --text: #c6cddb;
+  --dim: #666e7e;
+  --accent: #9095f7;
+  --alarm: #e0736a;
+  --success: #8cbf9d;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { min-height: 100%; margin: 0; }
+
+body { background: var(--ground); color: var(--text); }
+
+button, input, textarea, select { font: inherit; }
+
+button { cursor: pointer; }
+
+.app-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+.rail { background: var(--panel); border-right: 1px solid var(--line); padding: 24px 16px; }
+.brand-mark { align-items: center; background: var(--accent); border-radius: 8px; color: var(--ground); display: flex; font-size: 12px; font-weight: 800; height: 32px; justify-content: center; letter-spacing: .08em; width: 32px; }
+.rail-section { margin-top: 42px; }
+.rail-item { border-radius: var(--radius-sm); color: var(--text); margin-top: 10px; padding: 10px 12px; }
+.rail-item-active { background: var(--sunk); box-shadow: inset 2px 0 var(--accent); }
+.workspace { display: flex; flex-direction: column; min-width: 0; }
+.topbar { align-items: flex-start; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; padding: 28px 36px; }
+.topbar h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin: 8px 0 0; }
+.eyebrow { color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.status-note { color: var(--dim); font-size: 12px; padding-top: 3px; }
+.workspace-empty { display: grid; min-height: 55vh; place-items: center; padding: 48px; }
+.empty-state { max-width: 360px; text-align: center; }
+.empty-state h2 { color: var(--text); font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.empty-state p { color: var(--dim); font-size: 14px; line-height: 1.55; margin: 0; }
+.button { border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text); padding: 8px 12px; }
+.button-default { background: var(--panel); }
+.button-accent { background: var(--accent); border-color: var(--accent); color: var(--ground); }
+.button-quiet { background: transparent; border-color: transparent; color: var(--dim); }
+.pill, .state-pill { border: 1px solid var(--line); border-radius: 999px; color: var(--dim); display: inline-flex; font-size: 11px; line-height: 1; padding: 5px 8px; }
+.pill-accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+.pill-alarm, .state-failed, .state-raw_gone { border-color: color-mix(in srgb, var(--alarm) 55%, var(--line)); color: var(--alarm); }
+.state-queued, .state-running { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); }
+.state-raw_swept { color: var(--text); }
+.error-surface { background: var(--sunk); border: 1px solid color-mix(in srgb, var(--alarm) 55%, var(--line)); border-radius: var(--radius-md); padding: 14px 16px; }
+.error-surface-message { color: var(--alarm); font-size: 13px; line-height: 1.45; margin: 0; }
+.error-surface-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+@media (max-width: 720px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .rail { border-bottom: 1px solid var(--line); border-right: 0; padding: 14px 16px; }
+  .rail-section { margin-top: 16px; }
+  .topbar { padding: 24px; }
+  .workspace-empty { padding: 24px; }
+}

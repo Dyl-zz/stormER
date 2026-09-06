@@ -8,6 +8,7 @@ Trust: citable research — re-runnable and re-fetchable from CIK + accession.
 
 import html as html_lib
 import re
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field, field_validator
@@ -42,7 +43,7 @@ class EdgarParams(BaseModel):
 
     cik: str = Field(json_schema_extra={"binding": True})
     form_type: str = "10-K"
-    section: str | None = None
+    section: Literal["business", "risk_factors", "mdna", "financial_statements"] | None = None
     # Inclusive ISO-date window over the filing date, e.g. ["2021-01-01", "2023-12-31"].
     date_range: tuple[str, str] | None = None
 

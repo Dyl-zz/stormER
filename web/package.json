@@ -1,0 +1,33 @@
+{
+  "name": "research-canvas-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "api:openapi": "python -c \"import json; from app.main import create_app; print(json.dumps(create_app().openapi()))\" > openapi.json",
+    "api:types": "npm run api:openapi && openapi-typescript openapi.json -o src/api/schema.d.ts",
+    "api:types:check": "npm run api:types && git diff --exit-code -- openapi.json src/api/schema.d.ts"
+  },
+  "dependencies": {
+    "@codemirror/lang-markdown": "^6.3.3",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.5",
+    "@tanstack/react-query": "^5.66.8",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.4.1",
+    "openapi-typescript": "^7.6.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

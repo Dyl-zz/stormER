@@ -4,7 +4,7 @@ index-then-question flow end to end through the worker path."""
 import pytest
 
 from app.config import Settings
-from app.runners.edgar import EdgarParams, _extract_section, _strip_html
+from app.runners.edgar import EdgarParams, SECTIONS, _extract_section, _strip_html
 from app.runners.upload_rag import HashEmbedder, UploadRagRunner, chunk_text
 from app.spine.executions import enqueue_run
 from app.spine.models import ExecutionStatus, Node, RagChunk
@@ -40,6 +40,11 @@ def test_edgar_params_validation():
         EdgarParams(cik="AAPL")
     with pytest.raises(ValueError):
         EdgarParams(cik="320193", section="liquidity")
+
+
+def test_edgar_section_schema_matches_sections():
+    section_schema = EdgarParams.model_json_schema()["properties"]["section"]
+    assert section_schema["anyOf"][0]["enum"] == list(SECTIONS)
 
 
 def test_chunking_and_embedding_are_deterministic():
