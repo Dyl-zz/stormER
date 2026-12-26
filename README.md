@@ -46,6 +46,3 @@ npm run api:types       # regenerate openapi.json and schema.d.ts
 The committed `web/openapi.json` is the readable API contract. CI regenerates it
 and the OpenAPI TypeScript declarations, then fails if either file drifts.
 # stormER
-# stormER
-# stormER
-# stormER

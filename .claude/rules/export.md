@@ -11,7 +11,7 @@ is a **plain `.txt` file**: thesis, then every branch and its findings, with
 provenance. Text is deliberate — portable, diffable, and it forces content and
 provenance to be right before any PDF/docx styling (post-MVP; do not start it).
 
-- **Spine code:** th e renderer mentions documents/branches/nodes/executions, never
+- **Spine code:** the renderer mentions documents/branches/nodes/executions, never
   companies or filings. Equity flavor enters only via `generated_text`.
 - **Pure function** over existing rows: same document state in, byte-identical file
   out. No export table, no stored derived state. Served via
