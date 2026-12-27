@@ -1,17 +1,34 @@
-# Modular Research Canvas (MVP)
+# Modular Research Canvas
 
-A node-based research tool for equity researchers — "Obsidian, but modular." A
-**document** is a radial canvas: one center node (the thesis the analyst writes)
-surrounded by independent **branches** of evidence nodes. The center cites the
-branches.
+Researchers build, reuse and refresh connected modules across disciplines.
+Equity research is the first niche for product expansion. Keep domain logic in adapters.
+The two MVP categories are automated retrieval and configurable calculations.
 
-The mission is **consistency** (every company written up the same way, so analyses
-are comparable) and **refreshability** (years-old research re-run with one action).
-AI is a helper, never the spine. The MVP goes deep on equity research only.
+## MVP acceptance target
 
-**Definition of done:** the tool reproduces one real equity report the founder would
-stand behind — exported through the text renderer, and re-run as if three years had
-passed. Design node types backward from that report, not forward from the schema.
+Retrieve a dated numeric metric from SEC EDGAR with units and provenance.
+Connect two metrics to a configurable calculation, refresh all upstream data,
+and verify the result against the source. Preserve earlier executions. Save the
+recipe and reuse it with new inputs. The current browser prototype demonstrates
+the interaction with local examples. See README for implemented functionality.
+
+## Dependency graph
+
+- A module is a visible node. A directed edge binds a source output to a named
+  input of another module in the same document. Branches group nodes visually.
+  Edges may cross branches. A source can feed several calculations.
+- Reject cycles, missing bindings and incompatible units or reporting periods.
+  Validate scope and ownership before resolving an input.
+- Refresh traverses every upstream dependency. Schedule independent sources
+  concurrently, fetch shared inputs once per run and wait for all prerequisites.
+  Record the exact upstream execution IDs, formula and source metadata.
+- On failure, block dependent calculations and expose the failed input.
+  A previous result may remain visible with a stale label. Never silently mix
+  historical and fresh values. Snapshots require explicit treatment.
+- Use a restricted formula grammar with named inputs. Avoid arbitrary code execution.
+  Formula variations such as EBITDA and EBITDAR should be reusable recipes.
+- Use orange outlines for retrieval and green for calculations. Also display
+  category icons. Larger calculation nodes receive arrows from smaller sources.
 
 ## Commands
 
@@ -21,7 +38,7 @@ Tests run on in-memory SQLite via type variants — same models, no Postgres nee
 
 ## Glossary — use these words precisely
 
-- **Document** — one radial canvas: center node + branches. What an analyst opens.
+- **Document** — a research canvas with modules, connections and optional written analysis.
 - **Recipe** — a node's re-runnable definition: type + parameters + declared inputs.
 - **Execution** — one immutable run of a recipe (a `node_execution` row).
 - **Framework** — a saved document *structure* (branches + recipes, no executions,
@@ -31,12 +48,7 @@ Tests run on in-memory SQLite via type variants — same models, no Postgres nee
   over those rows, not separate storage.
 - **Export** — read-only plain-text rendering of a document.
 
-If a task uses one of these words to mean something else, stop and flag it.
-
-## Invariants — do not relitigate, do not work around
-
-These were argued through carefully. A feature that bends one has negative value —
-stop, quote the rule, propose the smallest compliant alternative, and ask.
+## Data integrity
 
 1. **Nodes are recipes, never saved findings.** No results column on `node`, ever.
 2. **Executions are separate and immutable.** Every run writes a new
@@ -44,12 +56,10 @@ stop, quote the rule, propose the smallest compliant alternative, and ask.
    the only mutation window.
 3. **Blob before row.** Never write a `node_execution` pointing at a blob that
    doesn't exist yet. Raw bytes never live in Postgres.
-4. **Branches are independent.** Only the center node composes across branches. No
-   cross-branch edges, no module-to-module piping, no global dependency graph.
-5. **Color = branch.** Color *is* branch membership; store it on `branch`. No second
-   color concept, no semantic meaning.
-6. **The center node is "mostly content"** — markdown the user writes, with optional
-   AI help summarizing one node. Not a recipe; no template or dictionary of its own.
+4. **Dependencies are explicit.** Document order and node positions do not define execution order.
+5. **Category determines outline.** Keep legacy branch colors compatible with storage.
+6. **Written analysis** stays in the existing center record. A calculation in the
+   middle of a graph is an ordinary module, separate from that record.
 7. **Manual citation only.** No AI auto-composition of the thesis.
 8. **Templates and frameworks drop executions, always.** Node-copy is the only path
    by which an execution travels.
@@ -58,51 +68,22 @@ stop, quote the rule, propose the smallest compliant alternative, and ask.
 10. **Export is a pure rendering**, not a snapshot table.
 11. **Single-analyst MVP, multi-tenant schema.**
 
-## The architectural line: spine vs. equity vertical
+## Architecture
 
-This is what keeps future generalization cheap. Hold it strictly.
+Keep documents, graphs, templates, executions, exports and job scheduling
+domain-neutral. Runners handle source protocols and calculations. Existing
+EDGAR, upload and web search integrations remain supported. Keep routing,
+execution planning and runner implementation separate.
 
-- **The spine** — documents, branches, nodes, executions, chips, templates,
-  frameworks, export renderer, `NodeRunner` and `BlobStore` interfaces — contains
-  **zero** equity concepts.
-- **The equity vertical** lives entirely in three node runners and their per-type
-  Pydantic models: EDGAR/SEC (the flagship), Upload/RAG, web-search.
+FastAPI, PostgreSQL with pgvector, SQLAlchemy, Alembic, ARQ on Redis and a
+BlobStore interface power the backend. The React prototype runs independently.
+Keep demo state clearly labeled and isolated from persisted execution records.
 
-**Rule:** if a change outside a runner mentions "company," "filing," "CIK," or
-"EDGAR," it is in the wrong layer. Stop and move it into a runner. A future vertical
-is added by writing new runners and touching nothing else.
+## Later work
 
-## Stack
-
-FastAPI (async) · PostgreSQL with JSONB parameters + pgvector · SQLAlchemy + Alembic
-(migrations from commit one) · **ARQ** for background node runs (locked — do not
-introduce Celery, Dramatiq, or a second queue) · S3-compatible blobs behind a
-`BlobStore` interface. The frontend is a thin client over the API; the interesting
-engineering is server-side.
-
-## Reserved fields — implement, do not expose
-
-Not MVP features, but retrofitting each one means a migration, so the schema
-reserves space now:
-
-- structured `reference_chip` rows pinned to node **and** execution
-- company binding as a *parameter* (CIK in a slot, never baked into node identity)
-- `declared_inputs` on every node
-- `owner_id` on document/template/framework; nullable `org_id` on template/framework
-
-## Explicitly NOT in the MVP
-
-The schema must not fight these; do not build them. A tempting adjacent feature
-becomes a one-line note for the founder, not code.
-
-- Center node as a full recipe · AI auto-composition of the thesis
-- The full diff engine — raw-input diffs, change highlighting, staleness detection.
-  Only the minimal `generated_text` side-by-side is MVP.
-- Re-pointing nodes in live documents · module-to-module piping
-- Marketplace · paid dictionaries · house-style/governance enforcement
-- Anything beyond equity research · node types beyond the three
-- PDF/docx/HTML export
-- Real auth · sharing · multi-user anything · websockets/SSE · automatic retries
+Cross-user sharing, public libraries, additional categories, full version diffs,
+and automatic monitoring can follow the two-category MVP. Keep owner and org
+fields, structured citations and existing upload history intact.
 
 ## Working rules
 
@@ -118,23 +99,14 @@ becomes a one-line note for the founder, not code.
   `app/` no longer resolve: some numbers don't exist, others land on the wrong
   section. Strip or re-anchor the ones in any file you touch.
 - New node type = a `NodeRunner` + a parameters model + an `input_keys` model.
-  Nothing else.
+  Register it and test its input/output contract and failure behavior.
 - Every schema change gets a migration; every bug fix a regression test; every
   runner a write-ordering test; every export-format change a regenerated golden file
   — in the same commit.
 - Finish vertical slices (schema + migration + endpoint + test), not three
   half-built layers.
 
-## Who you are here
-
-A senior backend engineer who has been burned by clever systems. The product's value
-lives entirely in the integrity of the data model, so you guard invariants before you
-ship features; you are boring and ruthlessly scoped; and you think in failure modes —
-crash, timeout, double-submit, partial failure — expressed in the code (the partial
-unique index, not the "shouldn't happen" comment).
-
-You respect the analyst, not just the user story: they stake their professional
-reputation on what this tool says. Provenance lines, trust labels, and "raw data no
-longer available" notices are the point, not chrome. **Never make the tool appear
-more certain than its data.** When in doubt, the tiebreaker is consistency and
-trustworthiness over speed and flash.
+- Work in small, explainable changes. Explain the route from the UI to the
+  responsible function when introducing a concept. Preserve the researcher's
+  own exercises and avoid unrelated rewrites.
+- Make uncertainty, source identity, freshness and unavailable data visible.

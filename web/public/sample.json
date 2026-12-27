@@ -1,0 +1,12 @@
+{
+  "period": "FY 2025",
+  "unit": "USD millions",
+  "values": {
+    "Operating income": 84,
+    "Depreciation": 24,
+    "Amortization": 12,
+    "Rent expense": 18,
+    "Current assets": 210,
+    "Current liabilities": 140
+  }
+}

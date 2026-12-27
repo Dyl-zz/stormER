@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research Canvas · Report workspace</title>
+<style>
+:root{color-scheme:dark;--mint:#90e4ca;--line:#2a373e;--muted:#a3b3be}
+*{box-sizing:border-box}
+body{background:#0d1318;color:#edf3f5;font:15px/1.55 system-ui;margin:auto;padding:0 5% 60px;max-width:1320px}
+header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{height:76px;border-bottom:1px solid var(--line);font-weight:650;font-size:17px}
+header a{margin-left:auto;color:var(--muted);font-size:14px}
+a{color:var(--mint);text-underline-offset:4px}
+h1{font:normal clamp(34px,5vw,52px)/1.2 Georgia,serif;margin:38px 0 6px;overflow-wrap:anywhere}
+p{color:var(--muted);margin:6px 0 22px}
+main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:24px}
+main>*{min-width:0}
+article,details,.map{background:#141e25;border:1px solid var(--line);border-radius:15px;padding:clamp(18px,3vw,32px);margin-bottom:18px}
+summary{cursor:pointer;font-weight:600}
+summary+*{margin-top:16px}
+h2{font-size:21px;margin:0}
+label{display:block;font-weight:550;margin:20px 0}
+input,textarea{display:block;width:100%;background:#0e161c;border:1px solid #384953;color:inherit;border-radius:8px;font:400 15px/1.6 system-ui;padding:12px;margin-top:8px}
+input[type=file]{padding:24px 12px;border:1px dashed #53726f;background:#122324}
+button,::file-selector-button{cursor:pointer;font:600 14px system-ui;border:none;border-radius:8px;background:var(--mint);color:#092922;padding:13px 18px;margin-right:10px}
+nav button,::file-selector-button{background:#26393f;color:#edf3f5}
+button:hover,::file-selector-button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+output,pre{display:block;overflow-wrap:anywhere;white-space:pre-wrap;margin:14px 0 0;color:var(--mint)}
+pre{max-height:46vh;overflow:auto;font:13px/1.65 monospace}
+#result,#preview{font:16px/1.7 Georgia,serif;color:#e0eaec}
+#error{color:#ffb59f}
+.map{background:radial-gradient(#29363d 1px,transparent 1px) 0 0/15px 15px,#111a21}
+small,#request{font:12px/1.6 monospace;color:var(--mint);letter-spacing:1px;overflow-wrap:anywhere}
+.step{position:relative;border:1px solid #36454f;border-radius:10px;background:#19242c;padding:12px 16px;margin-top:26px;color:var(--muted)}
+.step+.step:before{content:"";position:absolute;left:26px;top:-27px;height:26px;border-left:1px solid #638680}
+.step.active{border-color:var(--mint);color:var(--mint);background:#152e2c}
+.step span{display:block;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:760px){main{display:block}header{font-size:15px}button{margin-bottom:6px}}
+</style>
+<body>
+<header><svg width="32" height="32" viewBox="0 0 32 32" fill="#90e4ca" aria-hidden="true"><path d="M6 7L16 16 6 26M16 16L26 7" stroke="#90e4ca" fill="none" stroke-width="2"/><circle cx="6" cy="7" r="4"/><circle cx="26" cy="7" r="4"/><circle cx="6" cy="26" r="4"/><circle cx="16" cy="16" r="5"/></svg>Research Canvas<a href="/docs">API docs ↗</a></header>
+<h1 id="heading">New research report</h1>
+<p>Work from a source to a cited investment thesis. Keep this tab open while you work.</p>
+<main><div>
+<article>
+<h2>Add a source</h2>
+<p>Create a local report with one text or Markdown file.</p>
+<label>Report title<input id="title" placeholder="Apple — margin outlook"></label>
+<label>Source file · UTF-8 text or Markdown<input id="source" type="file" accept=".txt,.md,.markdown"></label>
+<button id="upload">Create report &amp; index source →</button>
+<output id="index"></output>
+</article>
+<article hidden id="search">
+<h2>Find evidence</h2>
+<p>The worker ranks passages by word overlap. Check the excerpts before drawing conclusions.</p>
+<label>Question<input id="question" placeholder="What drove the change in gross margin?"></label>
+<button id="ask">Find passages</button>
+<pre id="result"></pre>
+</article>
+<article hidden id="write">
+<h2>Write your thesis</h2>
+<label>Your conclusion<textarea id="thesis" rows="3"></textarea></label>
+<button id="save">Save with citation</button>
+<a id="download" hidden download="report.txt">Download report</a>
+<pre id="preview"></pre>
+</article>
+<output role="alert" id="error"></output>
+</div>
+<aside>
+<div class="map"><small>REPORT OUTLINE</small>
+<div class="step active" id="one">01　Source<span id="filename">Choose a file to begin</span></div>
+<div class="step" id="two">02　Evidence<span id="evidence">Search indexed passages</span></div>
+<div class="step" id="three">03　Thesis<span id="status">Cite evidence and export</span></div>
+</div>
+<details><summary>Saved reports</summary><output id="reports"></output></details>
+<details><summary>API explorer</summary>
+<nav><button id="list">List documents</button><button id="types">List node types</button></nav>
+<pre id="json"></pre></details>
+<details><summary>Request history</summary><pre id="log"></pre></details>
+<div id="request" role="status">Ready</div>
+</aside></main>
+<script>
+const el = id => document.getElementById(id);
+const base = '/api/v1/';
+let report, branch, node, answer, chip;
+
+el('title').oninput = () => el('heading').textContent = el('title').value.trim() || 'New research report';
+el('source').onchange = () => el('filename').textContent = el('source').files[0]?.name || 'Choose a file to begin';
+function stage(id) {
+  for (const step of document.querySelectorAll('.step')) step.classList.toggle('active', step.id === id);
+}
+el('reports').parentElement.ontoggle = async event => {
+  if (!event.target.open) return;
+  const box = el('reports');
+  box.textContent = 'Loading…';
+  try {
+    const data = await api('documents');
+    box.textContent = data.items.length ? 'Recent reports · text exports' : 'No saved reports yet';
+    for (const report of data.items) {
+      const link = document.createElement('a');
+      link.href = base + 'documents/' + report.id + '/export';
+      link.textContent = report.title;
+      link.target = '_blank';
+      box.append(document.createElement('br'),link);
+    }
+  } catch (err) { box.textContent = err.message; }
+};
+function action(id, fn) {
+  el(id).onclick = async () => {
+    el('error').textContent = '';
+    const controls = document.querySelectorAll('button,input,textarea');
+    controls.forEach(c => c.disabled = true);
+    try { await fn(); }
+    catch (err) {
+      el('error').textContent = err.message;
+      el('error').scrollIntoView({block:'center'});
+    } finally { controls.forEach(c => c.disabled = false); }
+  };
+}
+
+async function api(path, method='GET', body) {
+  const label = method + ' ' + base + path;
+  el('request').textContent = label;
+  const form = body instanceof FormData;
+  const res = await fetch(base + path, {
+    method, body: form ? body : JSON.stringify(body),
+    headers: body && !form ? {'Content-Type':'application/json'} : {},
+    signal: AbortSignal.timeout(60000)
+  });
+  el('request').textContent = label + ' · ' + res.status;
+  el('log').textContent += '\n' + el('request').textContent;
+  if (!res.ok) throw Error(label + ' failed ' + await res.text());
+  return path.endsWith('/export') ? res.text() : res.json();
+}
+
+for (const [id,path] of [['list','documents'],['types','node-types']]) {
+  action(id, async () => el('json').textContent = JSON.stringify(await api(path),null,2));
+}
+
+async function waitForJob(job, target) {
+  for (let i=0; i<90; i++) {
+    target.textContent = 'Worker · ' + job.status;
+    if (job.status === 'succeeded') {
+      target.textContent = job.generated_text;
+      return job;
+    }
+    if (!['queued','running'].includes(job.status)) throw Error(JSON.stringify(job.error || job.status));
+    await new Promise(resolve => setTimeout(resolve,1500));
+    job = await api('executions/' + job.id);
+  }
+  throw Error('Still waiting. Check the worker and execution ' + job.id);
+}
+
+action('upload', async () => {
+  const title = el('title').value.trim();
+  const file = el('source').files[0];
+  if (!title || !file?.size || !/\.(txt|md|markdown)$/i.test(file.name))
+    throw Error('Enter a title and choose a nonempty .txt or .md file.');
+  report ??= await api('documents','POST',{title});
+  el('title').readOnly = true;
+  branch ??= await api('documents/'+report.id+'/branches','POST',{name:'Source evidence',color:'#95eed2'});
+  node ??= await api('branches/'+branch.id+'/nodes','POST',{type:'upload_rag',title:file.name});
+  const form = new FormData();
+  form.append('file',file);
+  await waitForJob(await api('nodes/'+node.id+'/upload','POST',form),el('index'));
+  el('upload').hidden = el('source').hidden = true;
+  el('search').hidden = false;
+  stage('two');
+  el('question').focus();
+});
+
+action('ask', async () => {
+  const question = el('question').value.trim();
+  if (!question) throw Error('Enter a question first.');
+  stage('two');
+  el('evidence').textContent = question;
+  el('status').textContent = 'Cite evidence and export';
+  el('write').hidden = el('download').hidden = true;
+  el('preview').textContent = '';
+  chip = null;
+  await api('nodes/'+node.id,'PATCH',{parameters:{question,top_k:3}});
+  answer = await waitForJob(await api('nodes/'+node.id+'/executions','POST'),el('result'));
+  stage('three');
+  el('write').hidden = false;
+});
+
+action('save', async () => {
+  const thesis = el('thesis').value.trim();
+  if (!thesis) throw Error('Write your conclusion first.');
+  const path = 'documents/'+report.id;
+  chip ??= await api(path+'/chips','POST',{node_id:node.id,execution_id:answer.id});
+  await api(path+'/center','PUT',{markdown:thesis+' '+chip.token});
+  el('preview').textContent = await api(path+'/export');
+  el('download').href = base+path+'/export';
+  el('status').textContent = 'Saved · ready to download';
+  el('download').hidden = false;
+});
+</script>
+</body></html>

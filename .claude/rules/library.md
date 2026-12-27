@@ -36,4 +36,8 @@ the latest succeeded execution, only between live documents.**
 Re-pointing nodes in *live* documents is not in the MVP — binding happens at
 framework instantiation only. The data model reserves live re-pointing.
 
+## Connected recipes
 
+Preserve named input slots in reusable templates. When saving a connected
+framework, use internal references and remap them on instantiation. Require
+bindings for external inputs. Never silently retain another document's live IDs.

@@ -12,7 +12,7 @@ paths:
 Three layers, deliberately separated. This is the core of the product.
 
 **`node` — the recipe.** Type, `parameters` (JSONB), `declared_inputs` (JSONB),
-branch membership, ordinal in the branch chain. Never stores results.
+branch membership and display ordinal. Use explicit dependencies for execution order. Never stores results.
 
 **`node_execution` — immutable result record. Small, kept forever.**
 - `id`, `node_id`, `status`, `created_at`, `started_at`, `finished_at`
@@ -43,7 +43,7 @@ and export all use this. Never treat a `failed` or in-flight execution as latest
 
 - `user` — seeded single row in MVP.
 - `document` — one radial canvas; exactly one center node; `owner_id`.
-- `branch` — belongs to a document; carries the color.
+- `branch` — groups nodes within a document. Retain legacy color for storage compatibility. Category controls outlines.
 - `node` — belongs to a branch; `type`, ordinal, `parameters`, `declared_inputs`.
 - `node_execution` — belongs to a node; immutable; small.
 - `rag_chunk` — belongs to a `node_execution` (an indexing run); chunk text +

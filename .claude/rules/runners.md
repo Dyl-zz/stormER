@@ -16,15 +16,17 @@ type has **two Pydantic models**: one for `parameters` (which may mark binding
 fields), one for the shape of its `input_keys`. Postgres stays schema-stable while
 both are typed and checked in Python.
 
-The three MVP node types (all recipes — no new ones without flagging it):
+## Retrieval and calculation targets
 
-1. **EDGAR / SEC — the flagship.** Pulls filings from the free EDGAR API,
-   addressable by company and form type/date. A genuine live, re-runnable, citable
-   recipe. Default binding is by company (CIK as a parameter). Build the strongest
-   library here: 10-K sections, financial statement extraction, MD&A, risk factors.
-   **Expect ~60%+ of MVP effort** — EDGAR data is filing-shaped, not
-   analysis-shaped; XBRL is inconsistently tagged and full of restatements. All of
-   that mess is contained behind this runner; it must not leak into the spine.
+Expose typed numbers with units, periods and source identity for calculations.
+Use validated bindings and record every upstream execution used. The graph
+planner schedules the work. Runners consume resolved inputs. Test missing
+values, stale data, zero denominators and incompatible reporting periods.
+
+## Existing integrations
+
+1. **EDGAR / SEC.** Fetch filings by company and form. The first new milestone
+   is a single structured metric. Keep XBRL mappings and restatements in the adapter.
 
 2. **Upload / RAG.** A mini-RAG over a user-uploaded file. A **static snapshot** —
    it cannot meaningfully refresh; document re-run marks it "snapshot — not

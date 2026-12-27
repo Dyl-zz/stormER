@@ -20,7 +20,7 @@ app/db.py :: json_column_type() -> JSON :: JSONB on postgres, JSON elsewhere
 app/seed.py :: seed() -> None :: create single MVP user
 
 ## SPINE/MODELS (SQLAlchemy tables)
-app/spine/models/branch.py :: Branch(document_id, name, color, ordinal) :: branch row, owns color
+app/spine/models/branch.py :: Branch(document_id, name, color, ordinal) :: branch grouping with legacy color field
 app/spine/models/center.py :: CenterNode(document_id, markdown) :: thesis content, chips as {{chip:marker}} tokens
 app/spine/models/chip.py :: ReferenceChip(center_node_id, node_id, execution_id, marker) :: structured citation
 app/spine/models/document.py :: Document(owner_id, title, created_at) :: one radial canvas
@@ -83,7 +83,7 @@ app/spine/sweep.py :: sweep_stuck(session, now) -> int :: in-flight > timeout*2 
 app/spine/templates.py :: instantiate_template(session, template_id, branch_id) -> Node :: mints EMPTY node
 app/spine/templates.py :: save_as_template(session, node_id, owner_id, name) -> Template :: drops executions ALWAYS
 
-## RUNNERS (equity vertical — the ONLY equity-aware layer)
+## RUNNERS (source adapters)
 app/runners/__init__.py :: register_all(settings, session_factory, blobstore) -> None :: startup wiring, spine stays import-free
 app/runners/edgar.py :: EdgarInputKeys(cik, accession_no, form_type, filing_date) :: re-fetchable identity
 app/runners/edgar.py :: EdgarParams(cik, form_type, section, date_range) :: pydantic, cik is binding field
@@ -121,6 +121,7 @@ app/api/routes/frameworks.py :: GET /frameworks/{id}/bindings :: binding slots t
 app/api/routes/frameworks.py :: POST /frameworks/{id}/instantiate :: new document from bindings
 app/api/routes/node_types.py :: GET /node-types :: per-type param schemas, trust, bindings
 app/api/routes/nodes.py :: PATCH /nodes/{id} :: edit recipe, never touches executions
+app/api/routes/nodes.py :: GET /templates :: list templates for current user
 app/api/routes/nodes.py :: POST /branches/{id}/nodes :: create node, params validated per-type
 app/api/routes/nodes.py :: POST /nodes/{id}/copy :: node-copy, only execution-carrying path
 app/api/routes/nodes.py :: POST /nodes/{id}/save-template :: drops executions always
@@ -137,3 +138,9 @@ app/worker/tasks.py :: WorkerSettings :: ARQ settings, cron sweeps, startup wiri
 app/worker/tasks.py :: execute_node(session, blobstore, execution_id, resolved_inputs) -> None :: the mutation window; blob FIRST then row
 app/worker/tasks.py :: run_node(ctx, execution_id, resolved_inputs) :: ARQ task wrapper
 app/worker/tasks.py :: sweep_blobs_task(ctx) / sweep_stuck_task(ctx) :: cron entrypoints
+
+## WEB PREVIEW
+
+web/src/App.tsx :: App() :: sample retrieval and calculation graph
+web/public/sample.json :: sample inputs :: fictional figures, period and units
+web/public/trial.html :: upload exercise :: requires backend

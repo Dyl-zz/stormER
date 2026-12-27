@@ -134,6 +134,29 @@ async def save_template(
     }
 
 
+@router.get("/templates")
+async def list_templates(
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> dict:
+    query = (
+        select(Template)
+        .where(Template.owner_id == user.id)
+        .order_by(Template.name.asc())
+    )
+    row_list = (await session.execute(query)).scalars().all()
+
+    template_list = []
+    for template in row_list:
+        template_list.append({
+            "name": template.name,
+            "id": str(template.id),
+            "type": template.type,
+            "color_tag": template.color_tag,
+        })
+    return {"items": template_list}
+
+
 class TemplateInstantiate(BaseModel):
     branch_id: uuid.UUID
 

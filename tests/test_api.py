@@ -14,6 +14,8 @@ from app.spine.models import (
     ExecutionStatus,
     Node,
     NodeExecution,
+    Template,
+    User,
 )
 
 from app.api.deps import get_blobstore, get_current_user
@@ -337,3 +339,21 @@ async def test_chip_cannot_cite_a_node_from_another_document(
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+async def test_list_templates(client, session, user):
+    assert (await client.get("/templates")).json() == {"items": []}
+    other = User(display_name="Other", email="other@test.local")
+    session.add(other)
+    await session.flush()
+    z = Template(owner_id=user.id, name="Zero", type="fake")
+    a = Template(owner_id=user.id, name="Assets", type="fake", color_tag="#123456")
+    session.add_all([z, a, Template(owner_id=other.id, name="Hidden", type="fake")])
+    await session.commit()
+
+    response = await client.get("/templates")
+    assert response.status_code == 200
+    assert response.json() == {"items": [
+        {"name": "Assets", "id": str(a.id), "type": "fake", "color_tag": "#123456"},
+        {"name": "Zero", "id": str(z.id), "type": "fake", "color_tag": None},
+    ]}

@@ -1,18 +1,17 @@
-# Research Canvas web
+# Research Canvas frontend
 
-The backend `CLAUDE.md`, `CODEMAP.md`, and `.claude/rules/` remain authoritative.
-This file governs the frontend and mirrors the backend's spine/vertical boundary.
+Follow the root CLAUDE.md and README. The landing screen is a graph of modules.
 
-1. Server state is the only state of record. Never optimistically update execution state.
-2. Hue means branch. Never use branch colour for status, severity, or trust.
-3. Red is reserved for failed executions and unrecoverable raw data.
-4. Fixed copy lives in `src/copy/states.ts` and is snapshot-tested.
-5. Type-specific UI lives in `src/nodetypes/`; the rest of the client is spine-blind.
-6. Chips are structured decorations over markdown, never parsed from prose.
-7. Export preview is the bytes returned by the export endpoint.
-8. Render API error envelopes through one shared error surface.
-9. Poll the document every two seconds while any node is in flight.
-10. Ship one dark theme; keep tokens ready for a future theme without building it.
-
-The frontend spine may say document, branch, node, execution, chip, template, and
-framework. It must not mention company, filing, CIK, or EDGAR outside `src/nodetypes/`.
+- Use a dark, pannable canvas. Show small orange retrieval circles feeding larger
+  green calculations. Reinforce outlines with text and icons. Keep arrows attached
+  during drag, pan and zoom. Include keyboard controls and a layout reset.
+- Use position and labels for grouping. Color communicates category. Status needs
+  its own text. Keep amounts, units, period and provenance inspectable.
+- Derive lines, input labels and formulas from the same bindings. Recompute when
+  inputs change. Production execution status comes from the API. Poll while jobs
+  are in flight and surface errors. Never invent success or freshness.
+- Label local fixtures and session-only history clearly. Inspect the prototype at
+  desktop and mobile sizes. Preserve the earlier upload page in public/trial.html.
+- Keep domain-specific adapters separate from general graph behavior. Preserve
+  structured citation tokens and the server-rendered text export.
+- Build with Node 22 and npm run build. Regenerate API types for contract changes.
